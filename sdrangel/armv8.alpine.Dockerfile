@@ -1,6 +1,10 @@
 FROM arm64v8/alpine:3.25 AS base
 ARG uid
 
+# CMake 4 of this Alpine release refuses projects that ask for a CMake older than 3.5 (Airspy,
+# Airspy HF, GGMorse, LimeSuite, Perseus, SoapySDR, XTRX): build them with the 3.5 policies
+ENV CMAKE_POLICY_VERSION_MINIMUM=3.5
+
 # Create a user with sudo rights
 RUN apk update && apk add sudo
 RUN adduser \
@@ -252,9 +256,11 @@ RUN cd codec2 \
 FROM base_clones AS libsigmf
 ARG nb_cores
 WORKDIR /opt/build
+# Its flatbuffers takes the locale independent number parsing when strtof_l exists, but musl has
+# no strtoull_l: standard parsing (the container runs in the C locale)
 RUN cd libsigmf \
     && mkdir build; cd build \
-    && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/libsigmf .. \
+    && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/libsigmf -DFLATBUFFERS_LOCALE_INDEPENDENT=OFF .. \
     && make -j${nb_cores} install
 
 # SGP4
@@ -336,9 +342,10 @@ RUN cd libre \
 FROM base_clones AS airspy
 ARG nb_cores
 WORKDIR /opt/build
+# C17: its own bool type is not allowed in C23, the default of the GCC of this Alpine release
 RUN cd libairspy \
     && mkdir build; cd build \
-    && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/libairspy .. \
+    && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/libairspy -DCMAKE_C_STANDARD=17 .. \
     && make -j${nb_cores} install
 
 # RTL-SDR
@@ -385,8 +392,10 @@ RUN cd hackrf/host \
 # LimeSDR
 FROM base_clones AS limesdr
 ARG nb_cores
+# C17: its C code declares functions without parameters, which means no arguments in C23, the
+# default of the GCC of this Alpine release
 RUN cd /opt/build/LimeSuite/builddir \
-    && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/LimeSuite \
+    && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/LimeSuite -DCMAKE_C_STANDARD=17 \
        -DENABLE_QUICKTEST=OFF -DENABLE_GUI=OFF -DENABLE_SOAPY_LMS7=OFF -DENABLE_EXAMPLES=OFF \
        -DENABLE_UTILITIES=OFF -DENABLE_HEADERS=ON .. \
     && make -j${nb_cores} install
@@ -395,16 +404,20 @@ RUN cd /opt/build/LimeSuite/builddir \
 FROM base_clones AS airspyhf
 ARG nb_cores
 WORKDIR /opt/build
+# C17: its own bool type is not allowed in C23, the default of the GCC of this Alpine release
 RUN cd airspyhf \
     && mkdir build; cd build \
-    && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/libairspyhf -DINSTALL_UDEV_RULES=OFF .. \
+    && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/libairspyhf -DINSTALL_UDEV_RULES=OFF -DCMAKE_C_STANDARD=17 .. \
     && make -j${nb_cores} install
 
 # Perseus
 FROM base_clones AS perseus
 ARG nb_cores
 WORKDIR /opt/build
+# CMake 4 refuses the old behaviour of policy CMP0043 that libperseus-sdr asks for; the policy has
+# no effect on it (no per-configuration compile definitions), so the line is dropped
 RUN cd libperseus-sdr \
+    && sed -i '/cmake_policy(SET CMP0043 OLD)/d' CMakeLists.txt \
     && mkdir build; cd build \
     && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/libperseus .. \
     && make \
@@ -509,7 +522,7 @@ ARG rx_24bits
 ARG nb_cores
 COPY --from=sdrangel_clone --chown=sdr /opt/build/sdrangel /opt/build/sdrangel
 WORKDIR /opt/build/sdrangel/build
-RUN cmake -Wno-dev -DDEBUG_OUTPUT=ON -DBUILD_TYPE=RELEASE -DRX_SAMPLE_24BIT=${rx_24bits} -DBUILD_GUI=OFF -DENABLE_QT6=ON \
+RUN cmake -Wno-dev -DDEBUG_OUTPUT=ON -DRX_SAMPLE_24BIT=${rx_24bits} -DBUILD_GUI=OFF -DENABLE_QT6=ON \
     -DMIRISDR_DIR=/opt/install/libmirisdr \
     -DAIRSPY_DIR=/opt/install/libairspy \
     -DAIRSPYHF_DIR=/opt/install/libairspyhf \
