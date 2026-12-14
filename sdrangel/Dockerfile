@@ -1,10 +1,10 @@
-FROM debian:bookworm AS base
+FROM debian:trixie AS base
 ARG uid
 
 ENV DEBIAN_FRONTEND=noninteractive
 
 # Create a user with sudo rights
-RUN apt-get update && apt-get -y install sudo
+RUN apt-get update && apt-get -y install sudo adduser
 RUN useradd -m sdr -u ${uid} && echo "sdr:sdr" | chpasswd \
    && adduser sdr sudo \
    && usermod -a -G audio,dialout,plugdev sdr\
@@ -32,6 +32,7 @@ RUN sudo apt-get update && sudo apt-get -y install \
 RUN sudo apt-get update && sudo apt-get -y install \
     git \
     cmake \
+    ninja-build \
     g++ \
     pkg-config \
     autoconf \
@@ -43,42 +44,39 @@ RUN sudo apt-get update && sudo apt-get -y install \
     libusb-dev \
     libhidapi-dev
 
-# Install base build packages dependencies - Qt5
+# Install base build packages dependencies - Qt6
 RUN sudo apt-get update && sudo apt-get -y install \
-    qtbase5-dev
+    qt6-base-dev \
+    qt6-base-private-dev \
+    qt6-tools-dev \
+    qt6-tools-dev-tools \
+    libopengl-dev
 RUN sudo apt-get update && sudo apt-get -y install \
-    qtchooser \
-    libqt5multimedia5-plugins \
-    qtmultimedia5-dev \
-    libqt5websockets5-dev
+    qt6-multimedia-dev \
+    qt6-websockets-dev \
+    qt6-serialport-dev \
+    qt6-charts-dev \
+    qt6-speech-dev \
+    qt6-speech-speechd-plugin \
+    qt6-svg-dev \
+    qt6-scxml-dev
 RUN sudo apt-get update && sudo apt-get -y install \
-    libqt5opengl5-dev \
-    libqt5quick5 \
-    qml-module-qtlocation \
-    qml-module-qtlocation \
-    qml-module-qtpositioning \
-    qml-module-qtquick-window2 \
-    qml-module-qtquick-dialogs \
-    qml-module-qtquick-controls \
-    qml-module-qtquick-controls2 \
-    qml-module-qtquick-layouts \
-    libqt5serialport5-dev \
-    libqt5charts5-dev \
-    qtdeclarative5-dev \
-    qtpositioning5-dev \
-    qtlocation5-dev \
-    libqt5texttospeech5-dev \
-    libqt5gamepad5-dev \
-    qtwebengine5-dev \
-    qtbase5-private-dev \
-    libqt5svg5-dev \
-    libqt5webchannel5-dev
+    qt6-declarative-dev \
+    qt6-declarative-private-dev \
+    qt6-positioning-dev \
+    qt6-location-dev \
+    qt6-location-plugins \
+    qt6-webengine-dev \
+    qml6-module-qtlocation \
+    qml6-module-qtpositioning \
+    qml6-module-qtquick-window \
+    qml6-module-qtquick-dialogs \
+    qml6-module-qtquick-controls \
+    qml6-module-qtquick-layouts \
+    qml6-module-qtquick-effects \
+    qml6-module-qt5compat-graphicaleffects
 
 # Install base build packages dependencies - Boost
-RUN sudo apt-get update && sudo apt-get -y install \
-    libpython3-dev
-RUN sudo apt-get update && sudo apt-get -y install \
-    librdmacm1
 RUN sudo apt-get update && sudo apt-get -y install \
     libboost-all-dev
 
@@ -98,10 +96,15 @@ RUN sudo apt-get update && sudo apt-get -y install \
     libfaad-dev \
     libflac-dev \
     zlib1g-dev \
+    libssl-dev \
     libhamlib-dev \
     libunwind-dev
 
 # Install compiled libraries dependencies
+# APTdec (its decoder program too, not only the library)
+RUN sudo apt-get update && sudo apt-get -y install \
+    libpng-dev \
+    libsndfile1-dev
 # Codec2
 RUN sudo apt-get update && sudo apt-get -y install libspeexdsp-dev \
     libsamplerate0-dev
@@ -111,28 +114,40 @@ RUN sudo apt-get update && sudo apt-get -y install xxd
 RUN sudo apt-get update && sudo apt-get -y install \
     python3 python3-cheetah \
     python3-mako
+# PlutoSDR (libiio)
+RUN sudo apt-get update && sudo apt-get -y install libaio-dev
+# BladeRF
+RUN sudo apt-get update && sudo apt-get -y install \
+    libcurl4-openssl-dev \
+    libncurses-dev
+# SoapySDR remote
+RUN sudo apt-get update && sudo apt-get -y install \
+    libavahi-client-dev \
+    libavahi-common-dev
 
 # Prepare buiid and install environment
 RUN sudo mkdir /opt/build /opt/install \
     && sudo chown sdr:sdr /opt/build /opt/install
 
 # Clone repositories sequentially
-FROM base as base_clones
+FROM base AS base_clones
 WORKDIR /opt/build
 #   APTdec
-RUN git clone --depth 1 -b libaptdec https://github.com/srcejon/aptdec.git
+RUN git clone --depth 1 -b libaptdec https://github.com/srcejon/aptdec.git \
+    && cd aptdec \
+    && git submodule init \
+    && git submodule update --depth 1 \
+    && cd ..
 #   CM256cc
-RUN git clone --depth 1 -b v1.1.0 https://github.com/f4exb/cm256cc.git
-#   LibDAB
-RUN git clone --depth 1 -b msvc https://github.com/srcejon/dab-cmdline
-#   MBElib
-RUN git clone --depth 1 https://github.com/szechyjs/mbelib.git
+RUN git clone --depth 1 -b v1.1.2 https://github.com/f4exb/cm256cc.git
+#   MBEVocoder (DSD voice)
+RUN git clone --depth 1 -b v3.0.0 https://github.com/srcejon/mbevocoder.git
+#   VocosCodec (Angel61 V1 voice codec)
+RUN git clone --depth 1 -b v1 https://github.com/srcejon/vocoscodec.git
 #   SerialDV
-RUN git clone --depth 1 -b v1.1.4 https://github.com/f4exb/serialDV.git
-#   DSDcc
-RUN git clone --depth 1 -b v1.9.3 https://github.com/f4exb/dsdcc.git
+RUN git clone --depth 1 -b v1.1.5 https://github.com/f4exb/serialDV.git
 #   Codec2
-RUN git clone --depth 1 -b v1.0.3 https://github.com/drowe67/codec2-dev.git codec2
+RUN git clone --depth 1 -b 1.2.0 https://github.com/drowe67/codec2.git
 #   libsigmf
 RUN git clone --depth 1 -b new-namespaces https://github.com/f4exb/libsigmf.git \
     && cd libsigmf \
@@ -141,29 +156,38 @@ RUN git clone --depth 1 -b new-namespaces https://github.com/f4exb/libsigmf.git 
     && cd ..
 #   SGP4
 RUN git clone --depth 1 https://github.com/dnwrnr/sgp4.git
+#   CSPICE
+RUN git clone --depth 1 -b msvc https://github.com/srcejon/cspice-cmake.git
 #   GGMorse
 RUN git clone --depth 1 https://github.com/f4exb/ggmorse.git
+#   Inmarsat C
+RUN git clone --depth 1 -b msvc https://github.com/srcejon/inmarsatc.git
+#   libacars
+RUN git clone --depth 1 -b v2.2.1 https://github.com/szpajder/libacars.git
+#   FDK AAC (DRM)
+RUN git clone --depth 1 -b v2.0.3 https://github.com/mstorsjo/fdk-aac.git
+#   RNNoise
+RUN git clone --depth 1 https://github.com/xiph/rnnoise.git
+#   libre (SIP of the Cellular feature)
+RUN git clone --depth 1 -b v4.13.0 https://github.com/baresip/re.git libre
 #   Airspy
-RUN git clone --depth 1 https://github.com/airspy/airspyone_host.git libairspy
+RUN git clone --depth 1 -b v1.0.10 https://github.com/airspy/airspyone_host.git libairspy
 #   RTL-SDR
-RUN git clone --depth 1 -b v2.0.1 https://github.com/osmocom/rtl-sdr.git librtlsdr
+RUN git clone --depth 1 -b v2.0.3 https://github.com/osmocom/rtl-sdr.git librtlsdr
 #   PlutoSDR (libiio)
-RUN git clone --depth 1 -b v0.21 https://github.com/analogdevicesinc/libiio.git
+RUN git clone --depth 1 -b v0.26 https://github.com/analogdevicesinc/libiio.git
 #   BladeRF
-RUN git clone --depth 1 -b 2023.02 https://github.com/Nuand/bladeRF.git \
+RUN git clone --depth 1 -b 2025.10 https://github.com/Nuand/bladeRF.git \
     && cd bladeRF \
     && git submodule init \
     && git submodule update --depth 1
 #   HackRF
-RUN git clone --depth 1 -b v2022.09.1 https://github.com/greatscottgadgets/hackrf.git
+RUN git clone --depth 1 -b v2026.01.3 https://github.com/greatscottgadgets/hackrf.git
 #   LimeSDR
-RUN wget https://github.com/myriadrf/LimeSuite/archive/refs/tags/v22.09.0.tar.gz \
-    && tar -xf v22.09.0.tar.gz \
-    && ln -s LimeSuite-22.09.0 LimeSuite \
-    && cd LimeSuite \
-    && mkdir builddir
+RUN git clone --depth 1 -b v23.11.0 https://github.com/myriadrf/LimeSuite.git \
+    && mkdir LimeSuite/builddir
 #   Airspy HF
-RUN git clone --depth 1 https://github.com/airspy/airspyhf
+RUN git clone --depth 1 -b 1.6.8 https://github.com/airspy/airspyhf
 #   Perseus
 RUN git clone --depth 1 -b fixes https://github.com/f4exb/libperseus-sdr.git
 #   XTRX
@@ -173,17 +197,26 @@ RUN git clone --depth 1 https://github.com/f4exb/images.git xtrx-images \
     && git submodule update --depth 1 \
     && cd ..
 #   UHD
-RUN git clone --depth 1 -b v4.3.0.0 https://github.com/EttusResearch/uhd.git
+RUN git clone --depth 1 -b v4.9.0.1 https://github.com/EttusResearch/uhd.git
 #   SDRPlay RSP1
-RUN git clone --depth 1 -b v1.2.0 https://github.com/BertoldVdb/libmirisdr-6.git
+RUN git clone https://github.com/BertoldVdb/libmirisdr-6.git \
+    && cd libmirisdr-6 \
+    && git -c advice.detachedHead=false checkout 1d57ab26026520326cd4adb93386b1090074bb5a \
+    && cd ..
+#   SoapySDR
+RUN git clone --depth 1 -b soapy-sdr-0.8.1 https://github.com/pothosware/SoapySDR.git
+RUN git clone https://github.com/pothosware/SoapyRemote.git \
+    && cd SoapyRemote \
+    && git -c advice.detachedHead=false checkout 40c3ef9053b63885b7444ce7e9ef00d2c7964c9d \
+    && cd ..
 #   SDRangel
 ARG sdrangel_tag
 RUN mkdir sdrangel \
     && cd sdrangel \
-    && git init \
+    && git init -b master \
     && git remote add origin https://github.com/f4exb/sdrangel.git \
     && git fetch --depth 1 origin ${sdrangel_tag} \
-    && git checkout FETCH_HEAD \
+    && git -c advice.detachedHead=false checkout FETCH_HEAD \
     && cd ..
 
 # Compile...
@@ -205,22 +238,25 @@ RUN cd cm256cc \
     && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/cm256cc .. \
     && make -j${nb_cores} install
 
-# LibDAB
-FROM base_clones AS libdab
+# MBEVocoder (static: SDRangel links it)
+FROM base_clones AS mbevocoder
 ARG nb_cores
 WORKDIR /opt/build
-RUN cd dab-cmdline/library \
+RUN cd mbevocoder \
     && mkdir build; cd build \
-    && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/libdab .. \
+    && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/mbevocoder -DCMAKE_INSTALL_LIBDIR=lib \
+       -DMBEVOCODER_BUILD_TOOLS=OFF -DMBEVOCODER_BUILD_TESTS=OFF .. \
     && make -j${nb_cores} install
 
-# MBElib
-FROM base_clones AS mbelib
+# VocosCodec (SDRangel loads its library and models at run time from where it was found at build)
+FROM base_clones AS vocoscodec
 ARG nb_cores
 WORKDIR /opt/build
-RUN cd mbelib \
+RUN cd vocoscodec \
     && mkdir build; cd build \
-    && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/mbelib .. \
+    && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/vocoscodec -DCMAKE_INSTALL_LIBDIR=lib \
+       -DVOCOSCODEC_BUILD_RUNTIME=ON -DVOCOSCODEC_BUILD_TESTS=OFF -DVOCOSCODEC_BUILD_TOOLS=OFF \
+       -DVOCOSCODEC_RUNTIME_MODEL_DIR=/opt/install/vocoscodec/share/vocoscodec/model .. \
     && make -j${nb_cores} install
 
 # SerialDV
@@ -230,17 +266,6 @@ WORKDIR /opt/build
 RUN cd serialDV \
     && mkdir build; cd build \
     && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/serialdv .. \
-    && make -j${nb_cores} install
-
-# DSDcc
-FROM base_clones AS dsdcc
-ARG nb_cores
-COPY --from=mbelib --chown=sdr /opt/install /opt/install
-COPY --from=serialdv --chown=sdr /opt/install /opt/install
-WORKDIR /opt/build
-RUN cd dsdcc \
-    && mkdir build; cd build \
-    && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/dsdcc -DUSE_MBELIB=ON -DLIBMBE_INCLUDE_DIR=/opt/install/mbelib/include -DLIBMBE_LIBRARY=/opt/install/mbelib/lib/libmbe.so -DLIBSERIALDV_INCLUDE_DIR=/opt/install/serialdv/include/serialdv -DLIBSERIALDV_LIBRARY=/opt/install/serialdv/lib/libserialdv.so .. \
     && make -j${nb_cores} install
 
 # Codec2
@@ -270,6 +295,15 @@ RUN cd sgp4 \
     && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/sgp4 .. \
     && make -j${nb_cores} install
 
+# CSPICE
+FROM base_clones AS cspice
+ARG nb_cores
+WORKDIR /opt/build
+RUN cd cspice-cmake \
+    && mkdir build; cd build \
+    && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/cspice -DCSPICE_BUILD_STATIC_LIBRARY=OFF .. \
+    && make -j${nb_cores} install
+
 # GGMorse
 FROM base_clones AS ggmorse
 ARG nb_cores
@@ -277,6 +311,54 @@ WORKDIR /opt/build
 RUN cd ggmorse \
     && mkdir build; cd build \
     && cmake -Wno-dev -DGGMORSE_BUILD_TESTS=OFF -DGGMORSE_BUILD_EXAMPLES=OFF -DCMAKE_INSTALL_PREFIX=/opt/install/ggmorse .. \
+    && make -j${nb_cores} install
+
+# Inmarsat C
+FROM base_clones AS inmarsatc
+ARG nb_cores
+WORKDIR /opt/build
+RUN cd inmarsatc \
+    && mkdir build; cd build \
+    && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/inmarsatc .. \
+    && make -j${nb_cores} install
+
+# libacars
+FROM base_clones AS libacars
+ARG nb_cores
+WORKDIR /opt/build
+RUN cd libacars \
+    && mkdir build; cd build \
+    && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/libacars .. \
+    && make -j${nb_cores} install
+
+# FDK AAC (static: SDRangel links it)
+FROM base_clones AS fdkaac
+ARG nb_cores
+WORKDIR /opt/build
+RUN cd fdk-aac \
+    && mkdir build; cd build \
+    && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/fdkaac -DCMAKE_INSTALL_LIBDIR=lib \
+       -DBUILD_SHARED_LIBS=OFF -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DBUILD_PROGRAMS=OFF .. \
+    && make -j${nb_cores} install
+
+# RNNoise (autogen.sh downloads the model)
+FROM base_clones AS rnnoise
+ARG nb_cores
+WORKDIR /opt/build
+RUN cd rnnoise \
+    && ./autogen.sh \
+    && ./configure --prefix=/opt/install/rnnoise --disable-examples --disable-doc --enable-x86-rtcd \
+    && make -j${nb_cores} install
+
+# libre (static: SDRangel links it; used by SDRangel from the Cellular feature on)
+FROM base_clones AS libre
+ARG nb_cores
+WORKDIR /opt/build
+RUN cd libre \
+    && mkdir build; cd build \
+    && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/libre -DCMAKE_INSTALL_LIBDIR=lib \
+       -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DLIBRE_BUILD_SHARED=OFF -DLIBRE_BUILD_STATIC=ON \
+       -DUSE_BFCP=OFF -DUSE_PCP=OFF -DUSE_RTMP=OFF .. \
     && make -j${nb_cores} install
 
 # Airspy
@@ -303,7 +385,7 @@ ARG nb_cores
 WORKDIR /opt/build
 RUN cd libiio \
     && mkdir build; cd build \
-    && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/libiio -DINSTALL_UDEV_RULE=OFF .. \
+    && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/libiio -DINSTALL_UDEV_RULE=OFF -DWITH_DOC=OFF -DWITH_TESTS=OFF -DHAVE_DNS_SD=OFF .. \
     && make -j${nb_cores} install
 
 # BladeRF
@@ -330,10 +412,12 @@ RUN cd hackrf/host \
     && make -j${nb_cores} install
 
 # LimeSDR
-FROM base_clones as limesdr
+FROM base_clones AS limesdr
 ARG nb_cores
 RUN cd /opt/build/LimeSuite/builddir \
-    && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/LimeSuite .. \
+    && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/LimeSuite \
+       -DENABLE_QUICKTEST=OFF -DENABLE_GUI=OFF -DENABLE_SOAPY_LMS7=OFF -DENABLE_EXAMPLES=OFF \
+       -DENABLE_UTILITIES=OFF -DENABLE_HEADERS=ON .. \
     && make -j${nb_cores} install
 
 # Airspy HF
@@ -342,7 +426,7 @@ ARG nb_cores
 WORKDIR /opt/build
 RUN cd airspyhf \
     && mkdir build; cd build \
-    && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/libairspyhf .. \
+    && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/libairspyhf -DINSTALL_UDEV_RULES=OFF .. \
     && make -j${nb_cores} install
 
 # Perseus
@@ -362,7 +446,9 @@ WORKDIR /opt/build
 RUN cd xtrx-images \
     && cd sources \
     && mkdir build; cd build \
-    && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/xtrx-images -DENABLE_SOAPY=NO .. \
+    && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/xtrx-images -DENABLE_SOAPY=NO \
+       -DCMAKE_DISABLE_FIND_PACKAGE_Qt5Widgets=ON -DCMAKE_DISABLE_FIND_PACKAGE_Qt5PrintSupport=ON \
+       -DCMAKE_DISABLE_FIND_PACKAGE_QCustomPlot=ON .. \
     && make -j${nb_cores} install
 
 # UHD
@@ -376,8 +462,7 @@ RUN cd uhd/host \
     -DENABLE_EXAMPLES=OFF \
     -DENABLE_TESTS=OFF \
     -DENABLE_E320=OFF \
-    -DENABLE_E300=OFF \
-    -DINSTALL_UDEV_RULES=OFF .. \
+    -DENABLE_E300=OFF .. \
     && make -j${nb_cores} install
 # Download firmware images for models requiring them at run time (see https://files.ettus.com/manual/page_images.html)
 RUN /opt/install/uhd/lib/uhd/utils/uhd_images_downloader.py -t usrp1
@@ -391,21 +476,40 @@ ARG nb_cores
 WORKDIR /opt/build
 RUN cd libmirisdr-6 \
     && mkdir build; cd build \
-    && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/libmirisdr .. \
+    && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/libmirisdr -DCMAKE_INSTALL_LIBDIR=lib \
+       -DSOAPY_PROBE_SERIAL=ON -DSOAPY_ROM_ON_CLOSE=ON .. \
+    && make -j${nb_cores} install
+
+# SoapySDR and its remote module
+FROM base_clones AS soapysdr
+ARG nb_cores
+WORKDIR /opt/build
+RUN cd SoapySDR \
+    && mkdir build; cd build \
+    && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/SoapySDR .. \
+    && make -j${nb_cores} install
+RUN cd SoapyRemote \
+    && mkdir build; cd build \
+    && cmake -Wno-dev -DCMAKE_INSTALL_PREFIX=/opt/install/SoapySDR -DCMAKE_PREFIX_PATH=/opt/install/SoapySDR .. \
     && make -j${nb_cores} install
 
 # Create a base image plus dependencies
 FROM base AS base_deps
 COPY --from=aptdec --chown=sdr /opt/install /opt/install
 COPY --from=cm256cc --chown=sdr /opt/install /opt/install
-COPY --from=libdab --chown=sdr /opt/install /opt/install
-COPY --from=mbelib --chown=sdr /opt/install /opt/install
+COPY --from=mbevocoder --chown=sdr /opt/install /opt/install
+COPY --from=vocoscodec --chown=sdr /opt/install /opt/install
 COPY --from=serialdv --chown=sdr /opt/install /opt/install
-COPY --from=dsdcc --chown=sdr /opt/install /opt/install
 COPY --from=codec2 --chown=sdr /opt/install /opt/install
 COPY --from=libsigmf --chown=sdr /opt/install /opt/install
 COPY --from=sgp4 --chown=sdr /opt/install /opt/install
+COPY --from=cspice --chown=sdr /opt/install /opt/install
 COPY --from=ggmorse --chown=sdr /opt/install /opt/install
+COPY --from=inmarsatc --chown=sdr /opt/install /opt/install
+COPY --from=libacars --chown=sdr /opt/install /opt/install
+COPY --from=fdkaac --chown=sdr /opt/install /opt/install
+COPY --from=rnnoise --chown=sdr /opt/install /opt/install
+COPY --from=libre --chown=sdr /opt/install /opt/install
 COPY --from=airspy --chown=sdr /opt/install /opt/install
 COPY --from=rtlsdr --chown=sdr /opt/install /opt/install
 COPY --from=plutosdr --chown=sdr /opt/install /opt/install
@@ -417,6 +521,7 @@ COPY --from=perseus --chown=sdr /opt/install /opt/install
 COPY --from=xtrx --chown=sdr /opt/install /opt/install
 COPY --from=libmirisdr --chown=sdr /opt/install /opt/install
 COPY --from=uhd --chown=sdr /opt/install /opt/install
+COPY --from=soapysdr --chown=sdr /opt/install /opt/install
 # This is to allow sharing pulseaudio with the host
 COPY --chmod=644 pulse-client.conf /etc/pulse/client.conf
 
@@ -432,7 +537,7 @@ FROM base_deps AS gui
 ARG nb_cores
 COPY --from=sdrangel_clone --chown=sdr /opt/build/sdrangel /opt/build/sdrangel
 WORKDIR /opt/build/sdrangel/build
-RUN cmake -Wno-dev -DDEBUG_OUTPUT=ON -DRX_SAMPLE_24BIT=ON -DBUILD_SERVER=OFF \
+RUN cmake -Wno-dev -DDEBUG_OUTPUT=ON -DRX_SAMPLE_24BIT=ON -DBUILD_SERVER=OFF -DENABLE_QT6=ON \
     -DMIRISDR_DIR=/opt/install/libmirisdr \
     -DAIRSPY_DIR=/opt/install/libairspy \
     -DAIRSPYHF_DIR=/opt/install/libairspyhf \
@@ -443,17 +548,23 @@ RUN cmake -Wno-dev -DDEBUG_OUTPUT=ON -DRX_SAMPLE_24BIT=ON -DBUILD_SERVER=OFF \
     -DIIO_DIR=/opt/install/libiio \
     -DAPT_DIR=/opt/install/aptdec \
     -DCM256CC_DIR=/opt/install/cm256cc \
-    -DDSDCC_DIR=/opt/install/dsdcc \
+    -DMBEVOCODER_DIR=/opt/install/mbevocoder \
+    -DVOCOSCODEC_DIR=/opt/install/vocoscodec \
     -DSERIALDV_DIR=/opt/install/serialdv \
-    -DMBE_DIR=/opt/install/mbelib \
     -DCODEC2_DIR=/opt/install/codec2 \
     -DLIBSIGMF_DIR=/opt/install/libsigmf \
-    -DDAB_DIR=/opt/install/libdab \
     -DSGP4_DIR=/opt/install/sgp4 \
+    -DCSPICE_DIR=/opt/install/cspice \
     -DGGMORSE_DIR=/opt/install/ggmorse \
+    -DINMARSATC_DIR=/opt/install/inmarsatc \
+    -DLIBACARS_DIR=/opt/install/libacars \
+    -DFDKAAC_DIR=/opt/install/fdkaac \
+    -DRNNOISE_DIR=/opt/install/rnnoise \
+    -DLIBRE_DIR=/opt/install/libre \
     -DPERSEUS_DIR=/opt/install/libperseus \
     -DXTRX_DIR=/opt/install/xtrx-images \
     -DUHD_DIR=/opt/install/uhd \
+    -DSOAPYSDR_DIR=/opt/install/SoapySDR \
     -DCMAKE_INSTALL_PREFIX=/opt/install/sdrangel .. \
     && make -j${nb_cores} install
 COPY --from=bladerf --chown=sdr /opt/install/libbladeRF/fpga /opt/install/sdrangel
@@ -485,7 +596,7 @@ ARG rx_24bits
 ARG nb_cores
 COPY --from=sdrangel_clone --chown=sdr /opt/build/sdrangel /opt/build/sdrangel
 WORKDIR /opt/build/sdrangel/build
-RUN cmake -Wno-dev -DDEBUG_OUTPUT=ON -DRX_SAMPLE_24BIT=${rx_24bits} -DBUILD_GUI=OFF \
+RUN cmake -Wno-dev -DDEBUG_OUTPUT=ON -DRX_SAMPLE_24BIT=${rx_24bits} -DBUILD_GUI=OFF -DENABLE_QT6=ON \
     -DMIRISDR_DIR=/opt/install/libmirisdr \
     -DAIRSPY_DIR=/opt/install/libairspy \
     -DAIRSPYHF_DIR=/opt/install/libairspyhf \
@@ -496,16 +607,23 @@ RUN cmake -Wno-dev -DDEBUG_OUTPUT=ON -DRX_SAMPLE_24BIT=${rx_24bits} -DBUILD_GUI=
     -DIIO_DIR=/opt/install/libiio \
     -DAPT_DIR=/opt/install/aptdec \
     -DCM256CC_DIR=/opt/install/cm256cc \
-    -DDSDCC_DIR=/opt/install/dsdcc \
+    -DMBEVOCODER_DIR=/opt/install/mbevocoder \
+    -DVOCOSCODEC_DIR=/opt/install/vocoscodec \
     -DSERIALDV_DIR=/opt/install/serialdv \
-    -DMBE_DIR=/opt/install/mbelib \
     -DCODEC2_DIR=/opt/install/codec2 \
     -DLIBSIGMF_DIR=/opt/install/libsigmf \
-    -DDAB_DIR=/opt/install/libdab \
     -DSGP4_DIR=/opt/install/sgp4 \
+    -DCSPICE_DIR=/opt/install/cspice \
     -DGGMORSE_DIR=/opt/install/ggmorse \
+    -DINMARSATC_DIR=/opt/install/inmarsatc \
+    -DLIBACARS_DIR=/opt/install/libacars \
+    -DFDKAAC_DIR=/opt/install/fdkaac \
+    -DRNNOISE_DIR=/opt/install/rnnoise \
+    -DLIBRE_DIR=/opt/install/libre \
     -DPERSEUS_DIR=/opt/install/libperseus \
     -DXTRX_DIR=/opt/install/xtrx-images \
+    -DUHD_DIR=/opt/install/uhd \
+    -DSOAPYSDR_DIR=/opt/install/SoapySDR \
     -DCMAKE_INSTALL_PREFIX=/opt/install/sdrangel .. \
     && make -j${nb_cores} install
 COPY --from=bladerf --chown=sdr /opt/install/libbladeRF/fpga /opt/install/sdrangel
