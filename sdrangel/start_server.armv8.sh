@@ -7,4 +7,4 @@ if [ -z ${APIPORT+x} ]; then # take 8091 port for API if not specified
 fi
 export LD_LIBRARY_PATH=/opt/install/xtrx-images/lib
 # Drop to a shell when exiting SDRangel
-/bin/bash --init-file <(echo "/opt/install/sdrangel/bin/sdrangelsrv -a ${IPADDR} p ${APIPORT} w ~/.config/sdrangel/${FFTWFILE}")
+/bin/bash --init-file <(echo "/opt/install/sdrangel/bin/sdrangelsrv -a ${IPADDR} -p ${APIPORT} -w ~/.config/sdrangel/${FFTWFILE}")
