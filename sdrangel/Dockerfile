@@ -209,15 +209,6 @@ RUN git clone https://github.com/pothosware/SoapyRemote.git \
     && cd SoapyRemote \
     && git -c advice.detachedHead=false checkout 40c3ef9053b63885b7444ce7e9ef00d2c7964c9d \
     && cd ..
-#   SDRangel
-ARG sdrangel_tag
-RUN mkdir sdrangel \
-    && cd sdrangel \
-    && git init -b master \
-    && git remote add origin https://github.com/f4exb/sdrangel.git \
-    && git fetch --depth 1 origin ${sdrangel_tag} \
-    && git -c advice.detachedHead=false checkout FETCH_HEAD \
-    && cd ..
 
 # Compile...
 # APTdec
@@ -525,10 +516,18 @@ COPY --from=soapysdr --chown=sdr /opt/install /opt/install
 # This is to allow sharing pulseaudio with the host
 COPY --chmod=644 pulse-client.conf /etc/pulse/client.conf
 
-FROM base_clones AS sdrangel_clone
+# SDRangel is fetched in its own stage, apart from the libraries: a new SDRangel
+# version does not rebuild them, and the clone label (default: the build time)
+# fetches it again even when the tag is the same
+FROM base AS sdrangel_clone
+ARG sdrangel_tag
 ARG clone_label
 WORKDIR /opt/build
-RUN cd sdrangel \
+RUN git init -b master sdrangel \
+    && cd sdrangel \
+    && git remote add origin https://github.com/f4exb/sdrangel.git \
+    && git fetch --depth 1 origin ${sdrangel_tag} \
+    && git -c advice.detachedHead=false checkout FETCH_HEAD \
     && mkdir build \
     && echo "${clone_label}" > build/clone_label.txt
 
