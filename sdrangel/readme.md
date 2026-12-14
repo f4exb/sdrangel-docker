@@ -12,7 +12,13 @@ In order to be able to access the USB hardware on the host the udev rules must b
 
 Because SDRangel uses OpenGL this can make it possibly more difficult to run it properly on some hosts and operating systems.  In any case it is assumed that the rendering takes place on the hardware of the host running Docker. For example running with a NVidia graphics card will require to build and run a `linux_nvidia` version of the base image.
 
-As an indication it takes ~36mn to build the `vanilla` image on a laptop with core i7-5700HQ at 2.7 GHz. Note that this also depends on the speed of your network connection as many packages are being downloaded from the Ubuntu archive and also repositories cloned from Github.
+As an indication it takes ~36mn to build the `vanilla` image on a laptop with core i7-5700HQ at 2.7 GHz. Note that this also depends on the speed of your network connection as many packages are being downloaded from the distribution archive and also repositories cloned from Github.
+
+<h3>Base and libraries</h3>
+
+The x86_64 images are based on Debian 13 (trixie) and build SDRangel with Qt 6. The ARM images are based on Ubuntu 24.04 (`armv8.ubuntu.Dockerfile`) or 22.04 (`armv8.ubuntu.22.04.Dockerfile`) with Qt 5, as their Qt 6 is older than SDRangel needs, and on Alpine 3.25 with Qt 6 for the server only (`armv8.alpine.Dockerfile`). The libraries SDRangel uses that are not taken from the distribution are built in their own stages at the versions the SDRangel snap and flatpak packages use: APTdec, CM256cc, mbevocoder (DSD voice), vocoscodec (V1 voice codec, with its models), SerialDV, Codec2, libsigmf, SGP4, CSPICE, GGMorse, Inmarsat C, libacars, FDK AAC (DRM), RNNoise, libre (SIP), SoapySDR with SoapyRemote, and the device libraries (Airspy, Airspy HF, BladeRF, HackRF, LimeSuite, libiio, libmirisdr-6, Perseus, RTL-SDR, UHD, XTRX).
+
+libre gives the SIP connection of the Cellular feature. It is built in any case, but SDRangel uses it only from the version that has the Cellular feature on (f4exb/sdrangel pull request 3346); older versions ignore it.
 
 <h2>Images</h2>
 
@@ -77,7 +83,7 @@ The build commands can control from which branch you are cloning the source of S
 In addition the `build_server.sh` lets you specify the number of Rx bits. The image tag version is suffixed by the number of bits e.g. `server16`
 
   - `-x` tells to use 24 bit samples for Rx (default is 16)
-  - `-f` for server variants this can be `armv8.ubuntu.Dockerfile` for `armv8` or `arch64` ARM architectures (ex: RPi3 or 4). `armv8.alpine.Dockerfile` is experimental and has issues compiling LimeSuite. To build an ARM image from a x86-64 system you need to install the qemu-user-static package on Ubuntu host, or equivalent.
+  - `-f` for server variants this can be `armv8.ubuntu.Dockerfile` for `armv8` or `arch64` ARM architectures (ex: RPi3 or 4). `armv8.ubuntu.22.04.Dockerfile` is the same on Ubuntu 22.04. `armv8.alpine.Dockerfile` builds the server only, on Alpine with Qt 6. To build an ARM image from a x86-64 system you need to install the qemu-user-static package on Ubuntu host, or equivalent.
 
 <h2>Options of the run.sh command</h2>
 

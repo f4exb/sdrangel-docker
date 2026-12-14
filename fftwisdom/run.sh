@@ -8,18 +8,18 @@ show_help() {
   Usage: ${0##*/} [-t version] [-c name] [-s fft_sizes] [-f name] [-h]
   Run SDRangel in a Docker container.
   -c name    Docker container name (default fftwisdom)
-  -s sizes   FFT sizes in fftwf-wisdom format (default 128 256 512 1024 b128 b256 b512 b1024)
+  -s sizes   FFT sizes in fftwf-wisdom format (default 128 256 512 1024 2048 4096 b128 b256 b512 b1024 b2048 b4096)
   -t tag     Docker image tag version (default latest). Use the corresponding image tag.
   -f name    FFT wisdom file name in ~/.config/sdrangel (default fftw-wisdom)
   -h         Print this help.
   Examples:
-    ./run.sh -s "128 256 512 1024 2048 4096 b128 b256 b512 b1024 b2048 b4096" # defaukt
+    ./run.sh -s "128 256 512 1024 2048 4096 b128 b256 b512 b1024 b2048 b4096" # default
     ./run.sh -s "128 256 512 1024 2048 4096 b128 b256 b512 b1024 b2048 b4096" -f fftw-wisdom-4k
 EOF
 }
 
 image_tag="latest"
-container_name="fftwindow"
+container_name="fftwisdom"
 fft_sizes="128 256 512 1024 2048 4096 b128 b256 b512 b1024 b2048 b4096"
 file_name="fftw-wisdom"
 USER_UID=$(id -u)

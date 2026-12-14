@@ -1,11 +1,15 @@
-FROM arm64v8/ubuntu:24.04 AS base
+FROM debian:trixie AS base
 ARG uid
 
+ENV DEBIAN_FRONTEND=noninteractive
+
 # Create a user with sudo rights
-RUN apt-get update && apt-get -y install sudo
-RUN sed -i -e 's/\(sudo\tALL=(ALL:ALL) \)\(ALL\)/\1NOPASSWD:\2/' /etc/sudoers
-RUN usermod -m -d /home/sdr -l sdr ubuntu
-RUN groupmod --new-name sdr ubuntu
+RUN apt-get update && apt-get -y install sudo adduser
+RUN useradd -m sdr -u ${uid} && echo "sdr:sdr" | chpasswd \
+   && adduser sdr sudo \
+   && usermod -a -G audio,dialout,plugdev sdr\
+   && sudo usermod --shell /bin/bash sdr
+RUN echo '%sudo ALL=(ALL) NOPASSWD:ALL' >> /etc/sudoers
 USER sdr
 
 RUN sudo apt-get update && sudo apt-get -y install \
